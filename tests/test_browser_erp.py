@@ -434,6 +434,46 @@ async def test_login_routes_only_allow_evidenced_exact_assets_and_authentication
 
 
 @pytest.mark.parametrize("url", [
+    "https://src.erp321.com/erp-login-react/preload_helper.f33e3d19.js",
+    "https://src.erp321.com/erp-login-react/umi.df783b56.js",
+    "https://src.erp321.com/erp-login-react/umi.e8703b74.css",
+    "https://src.erp321.com/erp-login-react/p__login__index.8e85f4bd.chunk.css",
+    "https://src.erp321.com/erp-login-react/p__login__index.17e6e858.async.js",
+    "https://src.erp321.com/erp-login-react/145.07a0be6f.async.js",
+    "https://src.erp321.com/erp-login-react/999.0123456789abcdef.async.js",
+])
+def test_content_hashed_login_bundle_assets_rotate_without_policy_changes(url):
+    assert is_login_asset(url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://src.erp321.com/erp-login-react/unreviewed.js",
+    "https://src.erp321.com/erp-login-react/umi.zzzzzzzz.js",
+    "https://src.erp321.com/erp-login-react/umi.a8efe1b1.html",
+    "https://src.erp321.com/erp-login-react/umi.a8efe1b1.js?delete=1",
+    "https://src.erp321.com/erp-login-react/umi.a8efe1b1.js#action",
+    "https://src.erp321.com/erp-login-react/sub/umi.a8efe1b1.js",
+    "https://src.erp321.com/erp-login-react/umi.a8efe1b1.js/../evil.js",
+    "https://src.erp321.com/erp-login-react/",
+])
+def test_hashed_bundle_rule_does_not_expand_to_unhashed_or_nested_paths(url):
+    assert not is_login_asset(url)
+
+
+@pytest.mark.asyncio
+async def test_login_route_allows_rotated_hashed_bundle_and_still_blocks_unhashed_files():
+    manager = BrowserManager(MemoryVault(), context_factory=_context)
+    await manager.start_login("codex")
+    session = manager._sessions["codex"]
+    allowed = OfflineRoute("GET", "https://src.erp321.com/erp-login-react/umi.0123abcd.js", "script")
+    await manager._route(session, allowed)
+    assert allowed.allowed and not allowed.aborted
+    blocked = OfflineRoute("GET", "https://src.erp321.com/erp-login-react/umi.unhashed.js", "script")
+    await manager._route(session, blocked)
+    assert blocked.aborted and not blocked.allowed
+
+
+@pytest.mark.parametrize("url", [
     "https://g.alicdn.com/sd/pointman/js/pt2.js?_=498222",
     "https://g.alicdn.com/sj/securesdk/0.0.3/securesdk_v2.js?timestamp=1793145600000",
 ])

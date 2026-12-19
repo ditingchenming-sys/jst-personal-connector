@@ -318,6 +318,36 @@ async def test_worker_errors_never_publish_original_password_or_exception(tmp_pa
     assert PASSWORD not in capture.out + capture.err
 
 
+@pytest.mark.asyncio
+async def test_blocked_login_bundle_reports_outdated_page_policy_instead_of_generic_failure(tmp_path):
+    manager, _, _, driver = make_manager(tmp_path)
+
+    async def fail(*args):
+        manager._sessions[PROFILE].events.append({
+            "method": "GET",
+            "url": "https://src.erp321.com/erp-login-react/umi.df783b56.js",
+            "classification": "blocked_unreviewed",
+            "resource_type": "script",
+        })
+        raise RuntimeError("login form not rendered")
+
+    driver.password = fail
+    await begin(manager)
+    status = await wait_for(manager, "failed")
+    assert status["error_code"] == "LOGIN_PAGE_ASSETS_BLOCKED"
+    assert "登录页已更新" in status["message"] and "白名单拦截" in status["message"]
+    assert PASSWORD not in json.dumps(status)
+
+
+@pytest.mark.asyncio
+async def test_auth_rejection_message_names_common_credential_and_disabled_account_causes(tmp_path):
+    manager, _, _, _ = make_manager(tmp_path, ("rejected",))
+    await begin(manager)
+    status = await wait_for(manager, "failed")
+    assert status["error_code"] == "LOGIN_AUTH_REJECTED"
+    assert "用户名或密码错误" in status["message"] and "禁用" in status["message"]
+
+
 class Route:
     def __init__(self, url):
         self.request = SimpleNamespace(method="POST", url=url, resource_type="xhr", post_data_json={})

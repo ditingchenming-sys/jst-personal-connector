@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import Error as PlaywrightError
 
-from .adapters.login import AUTH_POST_URLS, LOGIN_URL
+from .adapters.login import AUTH_POST_URLS, LOGIN_BUNDLE_PREFIX, LOGIN_URL
 from .errors import ConnectorError
 
 ACTIVE = {"starting", "logging_in", "need_code", "verifying", "identity_pending", "notice_pending"}
@@ -323,6 +323,16 @@ class PasswordLoginFlows:
         self._clear(attempt)
         return self._snapshot(attempt)
 
+    @staticmethod
+    def _login_bundle_blocked(attempt):
+        session = getattr(attempt, "session", None)
+        return any(
+            event.get("classification") == "blocked_unreviewed"
+            and str(event.get("url", "")).startswith(LOGIN_BUNDLE_PREFIX)
+            and event.get("resource_type") in {"script", "stylesheet"}
+            for event in getattr(session, "events", None) or ()
+        )
+
     def _clear(self, attempt):
         attempt.username = attempt.password = ""
         while not attempt.queue.empty():
@@ -343,7 +353,7 @@ class PasswordLoginFlows:
                 "LOGIN_FLOW_UNADAPTED": "原系统要求当前未适配的验证，已停止；不会自动发短信或反复提交账号密码。",
                 "LOGIN_FORM_UNADAPTED": "官方登录表单已变化，当前未适配，已停止填写。",
                 "SMS_FLOW_UNADAPTED": "原系统当前短信验证步骤尚未适配，已停止；没有自动重发。",
-                "LOGIN_AUTH_REJECTED": "原系统未通过本次账号密码认证，请核对后手动重试。",
+                "LOGIN_AUTH_REJECTED": "原系统未通过本次账号密码认证（常见原因：用户名或密码错误，或账号已被禁用/未启用），请核对后手动重试。",
                 "LOGIN_FLOW_TIMEOUT": "未收到已核实的认证结果，已停止本次提交；不会自动重试。",
             }
             attempt.status = "cancelled" if attempt.cancelled else "failed"
@@ -354,6 +364,10 @@ class PasswordLoginFlows:
             if attempt.cancelled:
                 attempt.status, attempt.message = "cancelled", "本次后台登录已取消。"
                 attempt.error_code = "LOGIN_CANCELLED"
+            elif self._login_bundle_blocked(attempt):
+                attempt.status, attempt.message = (
+                    "failed", "原系统登录页已更新，登录脚本被连接器白名单拦截、表单无法显示；请更新连接器登录资源规则后重试。")
+                attempt.error_code = "LOGIN_PAGE_ASSETS_BLOCKED"
             else:
                 attempt.status, attempt.message = "failed", "后台登录未完成，请核对账号、密码或当前平台验证要求后重试。"
                 attempt.error_code = "LOGIN_FAILED"

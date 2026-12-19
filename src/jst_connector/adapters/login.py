@@ -12,16 +12,6 @@ LOGIN_TERMS = {
 LOGIN_ASSETS = {
     "https://src.erp321.com/erp-login-react/jushuitan.ico",
     "https://src.erp321.com/erp-login-react/images/login/erp/login_subimg_202606081740.jpg",
-    "https://src.erp321.com/erp-login-react/umi.e8703b74.css",
-    "https://src.erp321.com/erp-login-react/preload_helper.61012c86.js",
-    "https://src.erp321.com/erp-login-react/umi.a8efe1b1.js",
-    "https://src.erp321.com/erp-login-react/p__login__index.8e85f4bd.chunk.css",
-    "https://src.erp321.com/erp-login-react/122.40c8559d.async.js",
-    "https://src.erp321.com/erp-login-react/391.2cf2742d.async.js",
-    "https://src.erp321.com/erp-login-react/428.4d810d78.async.js",
-    "https://src.erp321.com/erp-login-react/533.91fd043d.async.js",
-    "https://src.erp321.com/erp-login-react/630.1d6f4af2.async.js",
-    "https://src.erp321.com/erp-login-react/p__login__index.17f6e7bb.async.js",
     "https://src.erp321.com/erp-login-react/static/beian.ef881569.png",
     "https://src.erp321.com/erp-login-react/images/login/erp/logo.png",
     "https://gias.jd.com/js/td.js",
@@ -29,6 +19,15 @@ LOGIN_ASSETS = {
     "https://g.alicdn.com/sj/securesdk/0.0.3/securesdk_v2.js",
     "https://g.alicdn.com/AWSC/WebUMID/1.88.4/um.js",
 }
+# 2026-12-19: 聚水潭每次前端发版都会更换登录页构建产物的内容哈希（如
+# umi.<hash>.js、p__login__index.<hash>.async.js、145.<hash>.async.js）。
+# 逐个登记旧文件名会在发版后把登录脚本全部拦掉、表单空白，因此改为匹配
+# 「登录页专用目录 + 内容哈希文件名 + 静态后缀」；仍只允许 HTTPS、固定
+# 域名与目录，禁止查询串、锚点、子目录、目录穿越及非静态后缀。
+LOGIN_BUNDLE_PREFIX = "https://src.erp321.com/erp-login-react/"
+LOGIN_BUNDLE_PATH = "/erp-login-react/"
+LOGIN_BUNDLE_HASHED_FILE = re.compile(
+    r"[A-Za-z0-9_~-]+(?:\.[0-9a-f]{8,32})+(?:\.(?:async|chunk))?\.(?:js|css)")
 # The exact SDK source constructs these two numeric cache-busting variants.
 # No other query keys, redirects, business paths, or similarly named hosts are allowed.
 LOGIN_ASSET_QUERY_RULES = {
@@ -37,8 +36,20 @@ LOGIN_ASSET_QUERY_RULES = {
 }
 
 
+def _is_login_bundle_asset(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except (TypeError, ValueError):
+        return False
+    if (parts.scheme != "https" or parts.netloc != "src.erp321.com"
+            or not parts.path.startswith(LOGIN_BUNDLE_PATH) or parts.query or parts.fragment):
+        return False
+    name = parts.path[len(LOGIN_BUNDLE_PATH):]
+    return "/" not in name and LOGIN_BUNDLE_HASHED_FILE.fullmatch(name) is not None
+
+
 def is_login_asset(url: str) -> bool:
-    if url in LOGIN_ASSETS:
+    if url in LOGIN_ASSETS or _is_login_bundle_asset(url):
         return True
     try:
         parts = urlsplit(url)
